@@ -11,6 +11,10 @@ namespace EightAID.EIGHTAIDLib.UI
     {
         private const int MaxMilliseconds = 60000;
         private const float PunctuationIntervalSeconds = 0.17f;
+        private const float SentenceEndingIntervalSeconds = 0.2f;
+        private const float FirstEllipsisIntervalSeconds = 0.09f;
+        private const float SecondEllipsisIntervalSeconds = 0.12f;
+        private const float InlineQuoteIntervalSeconds = 0.1f;
         private static readonly Regex Tags = new Regex(@"<[^<>]*>");
         private static readonly Regex TimingTag = new Regex(
             @"^<(?<close>/)?(?<name>speed|delay)(?=[=>])(?:=(?<value>[^>]*))?>$",
@@ -30,7 +34,7 @@ namespace EightAID.EIGHTAIDLib.UI
         {
             public float Speed;
             public float Delay;
-            public bool AfterPunctuation;
+            public float PunctuationInterval;
             public bool HasPreviousCharacter;
         }
 
@@ -110,8 +114,10 @@ namespace EightAID.EIGHTAIDLib.UI
             cueIndex = 0;
             float speed = -1f;
             int ellipsisCount = 0;
-            bool afterPunctuation = false;
+            char previousCharacter = '\0';
+            float afterPunctuationInterval = 0f;
             bool hasPreviousCharacter = false;
+            bool hasPreviousContent = false;
             float delay = 0f;
             for (int index = 0; index < count; index++)
             {
@@ -125,30 +131,53 @@ namespace EightAID.EIGHTAIDLib.UI
                 if (character.character is '\r' or '\n' or '\u2028' or '\u2029')
                 {
                     ellipsisCount = 0;
+                    previousCharacter = '\0';
                     continue;
                 }
+
+                char nextCharacter = index + 1 < count ? display.textInfo.characterInfo[index + 1].character : '\0';
+                ellipsisCount = character.character == '…' ? ellipsisCount + 1 : 0;
+                float punctuationInterval = 0f;
+                if (ellipsisCount != 0 && ellipsisCount % 2 == 0)
+                    punctuationInterval = SecondEllipsisIntervalSeconds;
+                else if (ellipsisCount != 0 && nextCharacter == '…')
+                    punctuationInterval = FirstEllipsisIntervalSeconds;
+                else if (afterPunctuationInterval > 0f && char.GetUnicodeCategory(character.character) != UnicodeCategory.ClosePunctuation)
+                    punctuationInterval = afterPunctuationInterval;
+
+                if (character.character == '「' && hasPreviousContent)
+                    punctuationInterval = System.Math.Max(punctuationInterval, InlineQuoteIntervalSeconds);
 
                 _steps[index] = new Step
                 {
                     Speed = speed,
                     Delay = delay,
-                    AfterPunctuation = afterPunctuation &&
-                        char.GetUnicodeCategory(character.character) != UnicodeCategory.ClosePunctuation,
+                    PunctuationInterval = punctuationInterval,
                     HasPreviousCharacter = hasPreviousCharacter
                 };
                 delay = 0f;
                 hasPreviousCharacter = true;
-                ellipsisCount = character.character == '…' ? ellipsisCount + 1 : 0;
-                afterPunctuation = character.character == '、' || (ellipsisCount != 0 && ellipsisCount % 2 == 0);
+                hasPreviousContent |= !char.IsWhiteSpace(character.character);
+                afterPunctuationInterval = character.character switch
+                {
+                    '。' => SentenceEndingIntervalSeconds,
+                    '！' or '？' when nextCharacter is not ('！' or '？') => SentenceEndingIntervalSeconds,
+                    '、' => PunctuationIntervalSeconds,
+                    '…' when ellipsisCount % 2 == 0 => PunctuationIntervalSeconds,
+                    'ー' when previousCharacter == 'ー' && nextCharacter != 'ー' => PunctuationIntervalSeconds,
+                    '」' => InlineQuoteIntervalSeconds,
+                    _ => 0f
+                };
+                previousCharacter = character.character;
             }
         }
 
         public float GetWaitBeforeCharacter(int index, float standardSeconds)
         {
             Step step = _steps[index];
+            if (step.PunctuationInterval > 0f) return step.PunctuationInterval + step.Delay;
             if (!step.HasPreviousCharacter) return step.Delay;
-            float interval = step.Speed >= 0f ? step.Speed : standardSeconds;
-            return (step.AfterPunctuation ? PunctuationIntervalSeconds : interval) + step.Delay;
+            return (step.Speed >= 0f ? step.Speed : standardSeconds) + step.Delay;
         }
     }
 }

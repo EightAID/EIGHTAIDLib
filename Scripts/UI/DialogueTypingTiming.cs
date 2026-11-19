@@ -11,7 +11,7 @@ namespace EightAID.EIGHTAIDLib.UI
     {
         private const int MaxMilliseconds = 60000;
         private const float PunctuationIntervalSeconds = 0.17f;
-        private const float SentenceEndingIntervalSeconds = 0.2f;
+        private const float SentenceEndingIntervalSeconds = 0.23f;
         private const float InlineQuoteIntervalSeconds = 0.1f;
         private static readonly Regex Tags = new Regex(@"<[^<>]*>");
         private static readonly Regex TimingTag = new Regex(

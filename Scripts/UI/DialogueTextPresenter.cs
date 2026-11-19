@@ -9,6 +9,7 @@ namespace EightAID.EIGHTAIDLib.UI
     public sealed class DialogueTextPresenter
     {
         private readonly TextMeshProUGUI _displayText;
+        private readonly DialogueTypingTiming _typingTiming;
         private string _processedText = string.Empty;
         private int _preparedCharacterCount;
 
@@ -30,9 +31,18 @@ namespace EightAID.EIGHTAIDLib.UI
         /// <summary>
         /// テキスト表示対象を初期化します。
         /// </summary>
-        public DialogueTextPresenter(TextMeshProUGUI displayText)
+        public DialogueTextPresenter(TextMeshProUGUI displayText, bool enableTypingTiming = false)
         {
             _displayText = displayText;
+            if (enableTypingTiming) _typingTiming = new DialogueTypingTiming();
+        }
+
+        internal bool HasTypingTiming => _typingTiming != null;
+
+        /// <summary>指定した表示文字（0始まり）の直前に待つ秒数を返します。</summary>
+        public float GetWaitBeforeCharacter(int index, float standardSeconds)
+        {
+            return _typingTiming?.GetWaitBeforeCharacter(index, standardSeconds) ?? (index == 0 ? 0f : standardSeconds);
         }
 
         /// <summary>
@@ -46,10 +56,19 @@ namespace EightAID.EIGHTAIDLib.UI
             }
 
             _processedText = (preprocessor ?? new DefaultDialogueTextPreprocessor()).Process(text);
-            // TMPのメッシュ更新タイミングに依存しないように、受け取った文字列から先に可視文字数を確定します。
-            _preparedCharacterCount = CountVisibleCharacters(TMProRubyUtil.GetExpandText(_processedText));
+            if (_typingTiming != null) _processedText = _typingTiming.ExtractCues(_processedText);
             SetDisplayText(_processedText);
             _displayText.maxVisibleCharacters = 0;
+            if (_typingTiming != null)
+            {
+                _displayText.ForceMeshUpdate(true);
+                _preparedCharacterCount = _displayText.textInfo.characterCount;
+                _typingTiming.MapToCharacters(_processedText, _displayText, _preparedCharacterCount);
+            }
+            else
+            {
+                _preparedCharacterCount = CountVisibleCharacters(TMProRubyUtil.GetExpandText(_processedText));
+            }
             SetState(DialogueState.Typing);
         }
 

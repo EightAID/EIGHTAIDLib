@@ -105,19 +105,25 @@ namespace EightAID.EIGHTAIDLib.UI
 
             for (int visibleCharacters = 0; visibleCharacters < totalCharacters; visibleCharacters++)
             {
-                _textPresenter.RevealCharacters(visibleCharacters + 1);
+                cancellationToken.ThrowIfCancellationRequested();
+                bool timed = _textPresenter.HasTypingTiming;
+                if (!timed) _textPresenter.RevealCharacters(visibleCharacters + 1);
+                float interval = timed
+                    ? _textPresenter.GetWaitBeforeCharacter(visibleCharacters, options.CharacterIntervalSeconds)
+                    : options.CharacterIntervalSeconds;
 
                 bool shouldRevealAll = false;
-                if (_inputSource != null)
+                if (!timed || interval > 0f)
                 {
-                    shouldRevealAll = await _inputSource.WaitForNextCharacterOrSkipAsync(
-                        options.CharacterIntervalSeconds,
-                        options.CanSkipDuringTyping,
-                        cancellationToken);
-                }
-                else
-                {
-                    await UniTask.Delay((int)(options.CharacterIntervalSeconds * 1000f), cancellationToken: cancellationToken);
+                    if (_inputSource != null)
+                    {
+                        shouldRevealAll = await _inputSource.WaitForNextCharacterOrSkipAsync(
+                            interval, options.CanSkipDuringTyping, cancellationToken);
+                    }
+                    else
+                    {
+                        await UniTask.Delay(System.TimeSpan.FromSeconds(interval), cancellationToken: cancellationToken);
+                    }
                 }
 
                 if (shouldRevealAll)
@@ -125,6 +131,7 @@ namespace EightAID.EIGHTAIDLib.UI
                     _textPresenter.RevealAll();
                     break;
                 }
+                if (timed) _textPresenter.RevealCharacters(visibleCharacters + 1);
             }
         }
     }

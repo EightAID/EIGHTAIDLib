@@ -10,7 +10,7 @@ namespace EightAID.EIGHTAIDLib.UI
     internal sealed class DialogueTypingTiming
     {
         private const int MaxMilliseconds = 60000;
-        private const float PunctuationIntervalSeconds = 0.1f;
+        private const float PunctuationIntervalSeconds = 0.2f;
         private static readonly Regex Tags = new Regex(@"<[^<>]*>");
         private static readonly Regex TimingTag = new Regex(
             @"^<(?<close>/)?(?<name>speed|delay)(?=[=>])(?:=(?<value>[^>]*))?>$",

@@ -10,7 +10,7 @@ namespace EightAID.EIGHTAIDLib.UI
     internal sealed class DialogueTypingTiming
     {
         private const int MaxMilliseconds = 60000;
-        private const float PunctuationIntervalSeconds = 0.2f;
+        private const float PunctuationIntervalSeconds = 0.17f;
         private static readonly Regex Tags = new Regex(@"<[^<>]*>");
         private static readonly Regex TimingTag = new Regex(
             @"^<(?<close>/)?(?<name>speed|delay)(?=[=>])(?:=(?<value>[^>]*))?>$",
@@ -31,6 +31,7 @@ namespace EightAID.EIGHTAIDLib.UI
             public float Speed;
             public float Delay;
             public bool AfterPunctuation;
+            public bool HasPreviousCharacter;
         }
 
         public string ExtractCues(string text)
@@ -110,17 +111,32 @@ namespace EightAID.EIGHTAIDLib.UI
             float speed = -1f;
             int ellipsisCount = 0;
             bool afterPunctuation = false;
+            bool hasPreviousCharacter = false;
+            float delay = 0f;
             for (int index = 0; index < count; index++)
             {
                 var character = display.textInfo.characterInfo[index];
-                float delay = 0f;
                 while (cueIndex < _cues.Count && _cues[cueIndex].Offset + prefixLength <= character.index)
                 {
                     Cue cue = _cues[cueIndex++];
                     speed = cue.Speed;
                     delay += cue.Delay;
                 }
-                _steps[index] = new Step { Speed = speed, Delay = delay, AfterPunctuation = afterPunctuation };
+                if (character.character is '\r' or '\n' or '\u2028' or '\u2029')
+                {
+                    ellipsisCount = 0;
+                    continue;
+                }
+
+                _steps[index] = new Step
+                {
+                    Speed = speed,
+                    Delay = delay,
+                    AfterPunctuation = afterPunctuation,
+                    HasPreviousCharacter = hasPreviousCharacter
+                };
+                delay = 0f;
+                hasPreviousCharacter = true;
                 ellipsisCount = character.character == '…' ? ellipsisCount + 1 : 0;
                 afterPunctuation = character.character == '、' || (ellipsisCount != 0 && ellipsisCount % 2 == 0);
             }
@@ -129,7 +145,7 @@ namespace EightAID.EIGHTAIDLib.UI
         public float GetWaitBeforeCharacter(int index, float standardSeconds)
         {
             Step step = _steps[index];
-            if (index == 0) return step.Delay;
+            if (!step.HasPreviousCharacter) return step.Delay;
             float interval = step.Speed >= 0f ? step.Speed : standardSeconds;
             return (step.AfterPunctuation ? PunctuationIntervalSeconds : interval) + step.Delay;
         }

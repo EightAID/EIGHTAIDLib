@@ -132,7 +132,8 @@ namespace EightAID.EIGHTAIDLib.UI
                 {
                     Speed = speed,
                     Delay = delay,
-                    AfterPunctuation = afterPunctuation,
+                    AfterPunctuation = afterPunctuation &&
+                        char.GetUnicodeCategory(character.character) != UnicodeCategory.ClosePunctuation,
                     HasPreviousCharacter = hasPreviousCharacter
                 };
                 delay = 0f;

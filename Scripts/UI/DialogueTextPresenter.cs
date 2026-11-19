@@ -56,7 +56,9 @@ namespace EightAID.EIGHTAIDLib.UI
             }
 
             _processedText = (preprocessor ?? new DefaultDialogueTextPreprocessor()).Process(text);
-            if (_typingTiming != null) _processedText = _typingTiming.ExtractCues(_processedText);
+            _processedText = _typingTiming != null
+                ? _typingTiming.ExtractCues(_processedText)
+                : DialogueTypingTiming.StripTags(_processedText);
             SetDisplayText(_processedText);
             _displayText.maxVisibleCharacters = 0;
             if (_typingTiming != null)

@@ -12,8 +12,6 @@ namespace EightAID.EIGHTAIDLib.UI
         private const int MaxMilliseconds = 60000;
         private const float PunctuationIntervalSeconds = 0.17f;
         private const float SentenceEndingIntervalSeconds = 0.2f;
-        private const float FirstEllipsisIntervalSeconds = 0.09f;
-        private const float SecondEllipsisIntervalSeconds = 0.12f;
         private const float InlineQuoteIntervalSeconds = 0.1f;
         private static readonly Regex Tags = new Regex(@"<[^<>]*>");
         private static readonly Regex TimingTag = new Regex(
@@ -41,6 +39,13 @@ namespace EightAID.EIGHTAIDLib.UI
         public string ExtractCues(string text)
         {
             _cues.Clear();
+            return ExtractCues(text, _cues);
+        }
+
+        public static string StripTags(string text) => ExtractCues(text, null);
+
+        private static string ExtractCues(string text, List<Cue> cues)
+        {
             var clean = new StringBuilder(text.Length);
             var speeds = new Stack<float>();
             float speed = -1f;
@@ -56,6 +61,7 @@ namespace EightAID.EIGHTAIDLib.UI
 
                 clean.Append(text, offset, tag.Index - offset);
                 offset = tag.Index + tag.Length;
+                if (cues == null) continue;
                 bool isSpeed = timing.Groups["name"].Value.Equals("speed", System.StringComparison.OrdinalIgnoreCase);
                 if (timing.Groups["close"].Success)
                 {
@@ -68,13 +74,13 @@ namespace EightAID.EIGHTAIDLib.UI
                             out int milliseconds) || milliseconds > MaxMilliseconds) continue;
                     if (!isSpeed)
                     {
-                        _cues.Add(new Cue { Offset = clean.Length, Speed = speed, Delay = milliseconds / 1000f });
+                        cues.Add(new Cue { Offset = clean.Length, Speed = speed, Delay = milliseconds / 1000f });
                         continue;
                     }
                     speeds.Push(speed);
                     speed = milliseconds / 1000f;
                 }
-                _cues.Add(new Cue { Offset = clean.Length, Speed = speed });
+                cues.Add(new Cue { Offset = clean.Length, Speed = speed });
             }
             clean.Append(text, offset, text.Length - offset);
             return clean.ToString();
@@ -136,13 +142,8 @@ namespace EightAID.EIGHTAIDLib.UI
                 }
 
                 char nextCharacter = index + 1 < count ? display.textInfo.characterInfo[index + 1].character : '\0';
-                ellipsisCount = character.character == '…' ? ellipsisCount + 1 : 0;
                 float punctuationInterval = 0f;
-                if (ellipsisCount != 0 && ellipsisCount % 2 == 0)
-                    punctuationInterval = SecondEllipsisIntervalSeconds;
-                else if (ellipsisCount != 0 && nextCharacter == '…')
-                    punctuationInterval = FirstEllipsisIntervalSeconds;
-                else if (afterPunctuationInterval > 0f && char.GetUnicodeCategory(character.character) != UnicodeCategory.ClosePunctuation)
+                if (afterPunctuationInterval > 0f && char.GetUnicodeCategory(character.character) != UnicodeCategory.ClosePunctuation)
                     punctuationInterval = afterPunctuationInterval;
 
                 if (character.character == '「' && hasPreviousContent)
@@ -158,6 +159,7 @@ namespace EightAID.EIGHTAIDLib.UI
                 delay = 0f;
                 hasPreviousCharacter = true;
                 hasPreviousContent |= !char.IsWhiteSpace(character.character);
+                ellipsisCount = character.character == '…' ? ellipsisCount + 1 : 0;
                 afterPunctuationInterval = character.character switch
                 {
                     '。' => SentenceEndingIntervalSeconds,

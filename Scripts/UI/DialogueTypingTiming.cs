@@ -10,6 +10,7 @@ namespace EightAID.EIGHTAIDLib.UI
     internal sealed class DialogueTypingTiming
     {
         private const int MaxMilliseconds = 60000;
+        private const float PunctuationIntervalSeconds = 0.1f;
         private static readonly Regex Tags = new Regex(@"<[^<>]*>");
         private static readonly Regex TimingTag = new Regex(
             @"^<(?<close>/)?(?<name>speed|delay)(?=[=>])(?:=(?<value>[^>]*))?>$",
@@ -128,8 +129,9 @@ namespace EightAID.EIGHTAIDLib.UI
         public float GetWaitBeforeCharacter(int index, float standardSeconds)
         {
             Step step = _steps[index];
+            if (index == 0) return step.Delay;
             float interval = step.Speed >= 0f ? step.Speed : standardSeconds;
-            return (index == 0 ? 0f : interval * (step.AfterPunctuation ? 2f : 1f)) + step.Delay;
+            return (step.AfterPunctuation ? PunctuationIntervalSeconds : interval) + step.Delay;
         }
     }
 }

@@ -53,6 +53,7 @@ public sealed class RuntimeDebugPanel : MonoBehaviour
     private GameObject _previousSelected;
     private Image _choiceBlocker;
     private GameObject _choiceReturnSelection;
+    private GameObject _confirmedArgumentChoice;
     private Vector2 _popupDismissPosition;
     private int _popupDismissFrame;
     private readonly Dictionary<string, Action> _optionInitializers = new Dictionary<string, Action>(StringComparer.Ordinal);
@@ -240,12 +241,17 @@ public sealed class RuntimeDebugPanel : MonoBehaviour
             return;
         }
 
+        GameObject currentSelection = EventSystem.current != null ? EventSystem.current.currentSelectedGameObject : null;
+        if (currentSelection != _confirmedArgumentChoice)
+        {
+            _confirmedArgumentChoice = null;
+        }
+
         if (IsTextInputFocused())
         {
             return;
         }
 
-        GameObject currentSelection = EventSystem.current != null ? EventSystem.current.currentSelectedGameObject : null;
         bool noSelection = currentSelection == null;
         if (noSelection && DeviceInput.WasKeyPressed(Key.UpArrow))
         {
@@ -255,11 +261,16 @@ public sealed class RuntimeDebugPanel : MonoBehaviour
         {
             MoveSelection(1);
         }
-        else if ((noSelection || currentSelection.GetComponent<RuntimeDebugCommandRow>() != null) &&
-                 (DeviceInput.WasKeyPressed(Key.Enter) || DeviceInput.WasKeyPressed(Key.NumpadEnter)))
+        else if (Time.frameCount != _popupDismissFrame && IsExecuteKeyPressed() &&
+                 (noSelection || currentSelection.GetComponent<RuntimeDebugCommandRow>() != null))
         {
             ExecuteSelectedCommand();
         }
+    }
+
+    private static bool IsExecuteKeyPressed()
+    {
+        return DeviceInput.WasKeyPressed(Key.Enter) || DeviceInput.WasKeyPressed(Key.NumpadEnter);
     }
 
     private void BuildUi()
@@ -565,6 +576,7 @@ public sealed class RuntimeDebugPanel : MonoBehaviour
         _panelRoot.gameObject.SetActive(visible);
         HideChoicePopup();
         _choiceBlocker.gameObject.SetActive(false);
+        _confirmedArgumentChoice = null;
         if (visible)
         {
             EnsureEventSystem();
@@ -748,6 +760,14 @@ public sealed class RuntimeDebugPanel : MonoBehaviour
             _lastViewportHeight = height;
             EnsureSelectedCommandInView();
             RefreshVirtualCommandRows();
+        }
+
+        // Keep the restored field focused until EventSystem finishes processing this Enter press.
+        if (_confirmedArgumentChoice != null && Time.frameCount != _popupDismissFrame &&
+            EventSystem.current?.currentSelectedGameObject == _confirmedArgumentChoice &&
+            _executeButton.IsInteractable() && IsExecuteKeyPressed())
+        {
+            ExecuteSelectedCommand();
         }
     }
 
@@ -956,13 +976,12 @@ public sealed class RuntimeDebugPanel : MonoBehaviour
                 optionButton.onClick.AddListener(() =>
                 {
                     InitializeOptions();
-                    ShowStableSearchableChoicePopup((RectTransform)optionButton.transform, optionLabels, optionDefaultIndex,
-                        string.Empty, 0, index =>
-                        {
-                            optionDefaultIndex = index;
-                            optionText.text = optionLabels[index];
-                            RefreshArgumentVisibility();
-                        });
+                    ShowArgumentChoicePopup(optionButton, optionLabels, optionDefaultIndex, index =>
+                    {
+                        optionDefaultIndex = index;
+                        optionText.text = optionLabels[index];
+                        RefreshArgumentVisibility();
+                    });
                 });
                 _valueReaders[argument.Key] = () =>
                 {
@@ -990,7 +1009,7 @@ public sealed class RuntimeDebugPanel : MonoBehaviour
         UpdateLabel();
         button.onClick.AddListener(() =>
         {
-            ShowStableSearchableChoicePopup(button.GetComponent<RectTransform>(), options, selectedIndex, string.Empty, 0, nextIndex =>
+            ShowArgumentChoicePopup(button, options, selectedIndex, nextIndex =>
             {
                 selectedIndex = nextIndex;
                 UpdateLabel();
@@ -999,6 +1018,21 @@ public sealed class RuntimeDebugPanel : MonoBehaviour
         });
 
         indexReader = () => selectedIndex;
+    }
+
+    private void ShowArgumentChoicePopup(Button source, IReadOnlyList<string> options, int selectedIndex, Action<int> onSelected)
+    {
+        // Enter can also dispatch uGUI Submit to the restored field. LateUpdate owns the shortcut.
+        if (source.gameObject == _confirmedArgumentChoice && _executeButton.IsInteractable() && IsExecuteKeyPressed())
+        {
+            return;
+        }
+
+        ShowStableSearchableChoicePopup((RectTransform)source.transform, options, selectedIndex, string.Empty, 0, index =>
+        {
+            onSelected(index);
+            _confirmedArgumentChoice = source.gameObject;
+        });
     }
 
     private void ShowChoicePopup(RectTransform source, IReadOnlyList<string> options, int selectedIndex, Action<int> onSelected)
@@ -1429,6 +1463,7 @@ public sealed class RuntimeDebugPanel : MonoBehaviour
     private void ActivateChoicePopup(RectTransform source)
     {
         _choiceReturnSelection = source.gameObject;
+        _confirmedArgumentChoice = null;
         _choiceBlocker.color = new Color(0f, 0f, 0f, .48f);
         _choiceBlocker.transform.SetAsLastSibling();
         _choiceBlocker.gameObject.SetActive(true);

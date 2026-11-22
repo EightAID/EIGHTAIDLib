@@ -25,7 +25,13 @@ public static class DebugUiFactory
 
     public static Button CreateButton(RectTransform parent, Font font, Sprite sprite, string text, Action onClick, float width, float height = 34f, bool stretchWidth = false)
     {
-        var buttonObject = new GameObject(text + "Button", typeof(RectTransform), typeof(Image), typeof(Button), typeof(LayoutElement));
+        return CreateButton<Button>(parent, font, sprite, text, onClick, width, height, stretchWidth);
+    }
+
+    internal static T CreateButton<T>(RectTransform parent, Font font, Sprite sprite, string text, Action onClick, float width, float height, bool stretchWidth)
+        where T : Button
+    {
+        var buttonObject = new GameObject(text + "Button", typeof(RectTransform), typeof(Image), typeof(T), typeof(LayoutElement));
         buttonObject.transform.SetParent(parent, false);
 
         Image image = buttonObject.GetComponent<Image>();
@@ -44,7 +50,7 @@ public static class DebugUiFactory
             layout.preferredWidth = width;
         }
 
-        Button button = buttonObject.GetComponent<Button>();
+        T button = buttonObject.GetComponent<T>();
         button.targetGraphic = image;
         SetFocusColors(button);
         button.onClick.AddListener(() => onClick?.Invoke());

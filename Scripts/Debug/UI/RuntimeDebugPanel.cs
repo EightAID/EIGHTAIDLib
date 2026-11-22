@@ -54,7 +54,6 @@ public sealed class RuntimeDebugPanel : MonoBehaviour
     private Image _choiceBlocker;
     private GameObject _choiceReturnSelection;
     private GameObject _confirmedArgumentChoice;
-    private Vector2 _popupDismissPosition;
     private int _popupDismissFrame;
     private readonly Dictionary<string, Action> _optionInitializers = new Dictionary<string, Action>(StringComparer.Ordinal);
     private readonly Dictionary<string, Color> _categoryColors = new Dictionary<string, Color>(StringComparer.Ordinal);
@@ -145,33 +144,11 @@ public sealed class RuntimeDebugPanel : MonoBehaviour
     private void OnEnable()
     {
         SceneManager.sceneLoaded += HandleSceneLoaded;
-        InputSystem.onAfterUpdate += UpdateChoiceBlocker;
     }
     private void OnDisable()
     {
         SceneManager.sceneLoaded -= HandleSceneLoaded;
-        InputSystem.onAfterUpdate -= UpdateChoiceBlocker;
         ReleaseCancelAction();
-    }
-
-    private void UpdateChoiceBlocker()
-    {
-        if (_choiceBlocker == null || !_choiceBlocker.gameObject.activeSelf ||
-            _choicePopupRoot.gameObject.activeSelf || Time.frameCount <= _popupDismissFrame || Mouse.current == null)
-        {
-            return;
-        }
-
-        var mouse = Mouse.current;
-        // Release before EventSystem raycasts so the next click works even without an idle hover frame.
-        // Keep the dismissing click and stationary synthetic pointer-enter blocked.
-        bool newClick = mouse.leftButton.wasPressedThisFrame || mouse.rightButton.wasPressedThisFrame;
-        bool moved = (mouse.position.ReadValue() - _popupDismissPosition).sqrMagnitude > 36f;
-        if (newClick || (!mouse.leftButton.isPressed && !mouse.rightButton.isPressed && moved) ||
-            mouse.scroll.ReadValue() != Vector2.zero)
-        {
-            _choiceBlocker.gameObject.SetActive(false);
-        }
     }
 
     private void ReleaseCancelAction()
@@ -262,7 +239,7 @@ public sealed class RuntimeDebugPanel : MonoBehaviour
             MoveSelection(1);
         }
         else if (Time.frameCount != _popupDismissFrame && IsExecuteKeyPressed() &&
-                 (noSelection || currentSelection.GetComponent<RuntimeDebugCommandRow>() != null))
+                 !noSelection && currentSelection.GetComponent<RuntimeDebugCommandRow>() != null)
         {
             ExecuteSelectedCommand();
         }
@@ -762,10 +739,11 @@ public sealed class RuntimeDebugPanel : MonoBehaviour
             RefreshVirtualCommandRows();
         }
 
-        // Keep the restored field focused until EventSystem finishes processing this Enter press.
-        if (_confirmedArgumentChoice != null && Time.frameCount != _popupDismissFrame &&
-            EventSystem.current?.currentSelectedGameObject == _confirmedArgumentChoice &&
-            _executeButton.IsInteractable() && IsExecuteKeyPressed())
+        // Finish processing uGUI input before executing from a dismissed choice.
+        GameObject selected = EventSystem.current?.currentSelectedGameObject;
+        if (!_choicePopupRoot.gameObject.activeSelf && Time.frameCount != _popupDismissFrame &&
+            _executeButton.IsInteractable() && IsExecuteKeyPressed() &&
+            (selected == null || selected == _confirmedArgumentChoice))
         {
             ExecuteSelectedCommand();
         }
@@ -1155,12 +1133,12 @@ public sealed class RuntimeDebugPanel : MonoBehaviour
         searchInput.SetTextWithoutNotify(search ?? string.Empty);
         searchInput.GetComponent<LayoutElement>().preferredHeight = 34f;
 
-        Button closeButton = DebugUiFactory.CreateButton(
+        Button closeButton = CreateChoicePopupDismissButton(
             _choicePopupRoot,
             font,
             sprite,
             "閉じる（選択を変更しない）",
-            HideChoicePopup,
+            null,
             720f,
             30f,
             true);
@@ -1211,16 +1189,12 @@ public sealed class RuntimeDebugPanel : MonoBehaviour
             {
                 int optionIndex = matches[i];
                 string prefix = optionIndex == selectedIndex ? "> " : "  ";
-                Button item = DebugUiFactory.CreateButton(
+                Button item = CreateChoicePopupDismissButton(
                     resultsRoot,
                     font,
                     sprite,
                     prefix + options[optionIndex],
-                    () =>
-                    {
-                        onSelected?.Invoke(optionIndex);
-                        HideChoicePopup();
-                    },
+                    () => onSelected?.Invoke(optionIndex),
                     720f,
                     30f,
                     true);
@@ -1445,19 +1419,41 @@ public sealed class RuntimeDebugPanel : MonoBehaviour
 
     private void HideChoicePopup()
     {
+        DismissChoicePopup(null);
+    }
+
+    private void DismissChoicePopup(PointerEventData pointer)
+    {
         if (_choicePopupRoot == null || !_choicePopupRoot.gameObject.activeSelf)
         {
             return;
         }
 
         _choicePopupRoot.gameObject.SetActive(false);
-        _popupDismissPosition = Mouse.current != null ? Mouse.current.position.ReadValue() : Vector2.zero;
+        _choiceBlocker.gameObject.SetActive(false);
         _popupDismissFrame = Time.frameCount;
-        _choiceBlocker.color = Color.clear;
-        if (_choiceReturnSelection != null && _choiceReturnSelection.activeInHierarchy && EventSystem.current != null)
+        if (pointer != null)
+        {
+            _confirmedArgumentChoice = null;
+            EventSystem.current?.SetSelectedGameObject(null);
+        }
+        else if (_choiceReturnSelection != null && _choiceReturnSelection.activeInHierarchy && EventSystem.current != null)
         {
             EventSystem.current.SetSelectedGameObject(_choiceReturnSelection);
         }
+    }
+
+    private Button CreateChoicePopupDismissButton(
+        RectTransform parent, Font font, Sprite sprite, string text, Action onSelected,
+        float width, float height, bool stretchWidth)
+    {
+        var button = DebugUiFactory.CreateButton<RuntimeDebugChoiceButton>(parent, font, sprite, text, null, width, height, stretchWidth);
+        button.onClick.AddListener(() =>
+        {
+            onSelected?.Invoke();
+            DismissChoicePopup(button.PointerClick);
+        });
+        return button;
     }
 
     private void ActivateChoicePopup(RectTransform source)

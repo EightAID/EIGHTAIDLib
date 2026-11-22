@@ -5,7 +5,7 @@ using UnityEngine.EventSystems;
 using UnityEngine.UI;
 
 // A recycled command row keeps EventSystem selection and the inspected command together.
-public sealed class RuntimeDebugCommandRow : Button
+public sealed class RuntimeDebugCommandRow : Button, IPointerMoveHandler
 {
     public int CommandIndex { get; private set; }
     private DebugCommand _command;
@@ -57,21 +57,14 @@ public sealed class RuntimeDebugCommandRow : Button
         _category.color = color;
     }
 
-    public override void OnPointerEnter(PointerEventData eventData)
+    public void OnPointerMove(PointerEventData eventData)
     {
-        base.OnPointerEnter(eventData);
-        if (IsInteractable() && EventSystem.current != null)
+        // The input module sends movement to previously hovered rows before updating pointer enter/exit.
+        var hit = eventData.pointerCurrentRaycast.gameObject;
+        if (hit != null && (hit == gameObject || hit.transform.IsChildOf(transform)) &&
+            IsInteractable() && EventSystem.current != null)
         {
             EventSystem.current.SetSelectedGameObject(gameObject);
-        }
-    }
-
-    public override void OnPointerExit(PointerEventData eventData)
-    {
-        base.OnPointerExit(eventData);
-        if (EventSystem.current != null && EventSystem.current.currentSelectedGameObject == gameObject)
-        {
-            EventSystem.current.SetSelectedGameObject(null);
         }
     }
 

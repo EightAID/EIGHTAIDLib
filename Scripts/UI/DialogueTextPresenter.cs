@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using TMPro;
 using TMP_Ruby;
 
@@ -38,6 +39,33 @@ namespace EightAID.EIGHTAIDLib.UI
         }
 
         internal bool HasTypingTiming => _typingTiming != null;
+
+        internal List<int> PrepareFastRevealSteps()
+        {
+            _displayText.ForceMeshUpdate(true);
+            _preparedCharacterCount = _displayText.textInfo.characterCount;
+            return BuildFastRevealSteps(_displayText.textInfo);
+        }
+
+        /// <summary>各表示ステップで TMP に設定する可視文字数を返します。先頭のステップは非表示です。</summary>
+        public static List<int> BuildFastRevealSteps(TMP_TextInfo textInfo)
+        {
+            int count = textInfo.characterCount;
+            var characters = textInfo.characterInfo;
+            var steps = new List<int>(count + 1) { 0 };
+            for (int index = 0; index < count;)
+            {
+                char current = characters[index++].character;
+                if (IsEllipsis(current) && index < count && IsEllipsis(characters[index].character))
+                    index++;
+                if (!char.IsWhiteSpace(current) && index < count && characters[index].character == '、')
+                    index++;
+                steps.Add(index);
+            }
+            return steps;
+        }
+
+        private static bool IsEllipsis(char character) => character is '…' or '⋯';
 
         /// <summary>指定した表示文字（0始まり）の直前に待つ秒数を返します。</summary>
         public float GetWaitBeforeCharacter(int index, float standardSeconds)

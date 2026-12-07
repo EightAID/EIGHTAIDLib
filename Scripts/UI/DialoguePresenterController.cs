@@ -96,20 +96,23 @@ namespace EightAID.EIGHTAIDLib.UI
         /// </summary>
         private async UniTask RunTypingAsync(DialogueDisplayOptions options, CancellationToken cancellationToken)
         {
-            int totalCharacters = _textPresenter.TotalCharacterCount;
-            if (totalCharacters <= 0)
+            var fastRevealSteps = options.GroupFastPunctuation && _textPresenter.TotalCharacterCount > 0
+                ? _textPresenter.PrepareFastRevealSteps() : null;
+            int totalSteps = fastRevealSteps != null ? fastRevealSteps.Count - 1 : _textPresenter.TotalCharacterCount;
+            if (totalSteps <= 0)
             {
                 _textPresenter.RevealAll();
                 return;
             }
 
-            for (int visibleCharacters = 0; visibleCharacters < totalCharacters; visibleCharacters++)
+            for (int step = 0; step < totalSteps; step++)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                bool timed = _textPresenter.HasTypingTiming;
-                if (!timed) _textPresenter.RevealCharacters(visibleCharacters + 1);
+                bool timed = fastRevealSteps == null && _textPresenter.HasTypingTiming;
+                int visibleCharacters = fastRevealSteps != null ? fastRevealSteps[step + 1] : step + 1;
+                if (!timed) _textPresenter.RevealCharacters(visibleCharacters);
                 float interval = timed
-                    ? _textPresenter.GetWaitBeforeCharacter(visibleCharacters, options.CharacterIntervalSeconds)
+                    ? _textPresenter.GetWaitBeforeCharacter(step, options.CharacterIntervalSeconds)
                     : options.CharacterIntervalSeconds;
 
                 bool shouldRevealAll = false;
@@ -131,7 +134,7 @@ namespace EightAID.EIGHTAIDLib.UI
                     _textPresenter.RevealAll();
                     break;
                 }
-                if (timed) _textPresenter.RevealCharacters(visibleCharacters + 1);
+                if (timed) _textPresenter.RevealCharacters(visibleCharacters);
             }
         }
     }

@@ -12,6 +12,9 @@ namespace EightAID.EIGHTAIDLib.UI
         /// </summary>
         public float CharacterIntervalSeconds { get; set; } = 0.05f;
 
+        /// <summary>三点リーダーの組と、直前の文字に続く読点をまとめて表示します。</summary>
+        public bool GroupFastPunctuation { get; set; }
+
         /// <summary>
         /// オート送り時に次へ進むまでの待機時間を秒で指定します。
         /// </summary>
